@@ -11,7 +11,7 @@ full ratio toolkit automatically:
 5. **Automatic anomaly flags** — earnings divergence, weak cash conversion,
    liquidity below 1.0x, high leverage, margin compression, accruals gap
 
-Company name auto-fills from the ticker. Dark Apple Stocks-style theme,
+Company name auto-fills from the ticker. Frosted glass theme with light and dark mode,
 interactive Plotly ratio trends.
 
 ## Run it

@@ -2,5 +2,5 @@ pandas
 numpy
 yfinance
 matplotlib
-streamlit
+streamlit>=1.52
 plotly

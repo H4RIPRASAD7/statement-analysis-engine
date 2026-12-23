@@ -12,34 +12,19 @@ import plotly.graph_objects as go
 import streamlit as st
 import yfinance as yf
 
-GREEN, RED, AMBER, GREY = "#30d158", "#ff453a", "#ffd60a", "#98989f"
+import look
 
 st.set_page_config(page_title="Statement Analysis Engine", layout="wide",
-                   page_icon="🧾")
-st.markdown("""
-<style>
-  .block-container {padding-top: 1.6rem; max-width: 100%;
-                    padding-left: 3rem; padding-right: 3rem;}
-  h1 {font-size: 2.4rem !important; letter-spacing: -0.02em;}
-  [data-testid="stMetric"] {
-      background: #1c1c1e; border: 1px solid #2c2c2e;
-      border-radius: 16px; padding: 18px 20px;}
-  [data-testid="stMetricLabel"] {color: #98989f;}
-  [data-testid="stMetricValue"] {font-size: 1.9rem; font-weight: 700;}
-  hr {border-color: #2c2c2e;}
-</style>
-""", unsafe_allow_html=True)
-
-st.title("🧾 Financial Statement Analysis Engine")
-st.caption("Liquidity · profitability · leverage · efficiency · DuPont · "
-           "automatic anomaly flags — for any listed company.")
+                   page_icon=look.WOLF)
+C = look.header("Statement Analysis", "Engine",
+                "Ratios · DuPont · automatic anomaly flags, for any listed company")
 
 ticker = st.text_input("Ticker", "RELIANCE.NS",
                        help="e.g. RELIANCE.NS, TCS.NS, AAPL, LLOY.L")
 tk = ticker.strip().upper()
 
 
-@st.cache_data(ttl=3600)
+@st.cache_data(ttl=3600, show_spinner=False)
 def load(t):
     s = yf.Ticker(t)
     return s.info, s.income_stmt, s.balance_sheet, s.cashflow
@@ -52,14 +37,17 @@ def row(df, *names):
     return pd.Series(dtype=float)
 
 
+loading = look.skeleton()
 try:
     info, inc, bal, cf = load(tk)
     rev = row(inc, "Operating Revenue", "Total Revenue")
     if rev.empty:
         raise ValueError("no statements found")
 except Exception as e:
+    loading.empty()
     st.error(f"Could not load statements for {tk}: {e}")
     st.stop()
+loading.empty()
 
 name = info.get("longName") or info.get("shortName") or tk
 ebit = row(inc, "EBIT")
@@ -94,10 +82,7 @@ ratios["Current ratio"] = df.curr_a / df.curr_l
 ratios["FCF conversion %"] = df.fcf / df.net * 100
 latest = ratios.iloc[-1]
 
-st.markdown(f"<div style='font-size:1.6rem;font-weight:700'>{name}</div>"
-            f"<div style='color:{GREY}'>{tk} · latest reported year "
-            f"{df.index[-1]}</div>", unsafe_allow_html=True)
-st.write("")
+look.hero(C, name, note=f"{tk} · latest reported year {df.index[-1]}")
 m = st.columns(5)
 m[0].metric("Net margin", f"{latest['Net margin %']:.1f}%")
 m[1].metric("ROE", f"{latest['ROE %']:.1f}%")
@@ -109,29 +94,24 @@ m[4].metric("FCF conversion", f"{latest['FCF conversion %']:.0f}%")
 
 st.divider()
 st.subheader("Ratio trends")
-pick = st.multiselect("Ratios to chart", list(ratios.columns),
-                      default=["EBIT margin %", "Net margin %", "ROE %"])
+pick = st.pills("Ratios to chart", list(ratios.columns),
+                selection_mode="multi",
+                default=["EBIT margin %", "Net margin %", "ROE %"])
 fig = go.Figure()
-palette = [GREEN, AMBER, "#64d2ff", RED, "#bf5af2", "#ff9f0a"]
+palette = C.series
 for i, col_name in enumerate(pick):
     fig.add_scatter(x=ratios.index, y=ratios[col_name],
                     name=col_name, mode="lines+markers",
-                    line=dict(color=palette[i % len(palette)], width=3,
+                    line=dict(color=palette[i % len(palette)], width=2.5,
                               shape="spline", smoothing=0.5),
-                    marker=dict(size=9, color="#000000",
+                    marker=dict(size=8, color=C.panel,
                                 line=dict(color=palette[i % len(palette)],
                                           width=2.5)))
-fig.update_layout(template="plotly_dark", paper_bgcolor="#000000",
-                  plot_bgcolor="#000000", height=440,
-                  legend=dict(orientation="h", y=1.12, x=0,
-                              font=dict(size=14)),
-                  xaxis=dict(dtick=1, gridcolor="#1c1c1e",
-                             tickfont=dict(size=13)),
-                  yaxis=dict(gridcolor="#2c2c2e", tickfont=dict(size=13)),
-                  margin=dict(l=10, r=10, t=60, b=10),
-                  hovermode="x unified")
-st.plotly_chart(fig, use_container_width=True)
-st.dataframe(ratios.round(2).T, use_container_width=True)
+fig.update_xaxes(dtick=1)
+look.chart(C, fig, height=440, margin=dict(l=60, r=24, t=24, b=84),
+           legend=dict(orientation="h", y=-0.12, x=0), showlegend=True,
+           hovermode="x unified")
+look.table(ratios.round(2).T.rename_axis("Ratio").reset_index())
 
 st.divider()
 st.subheader("DuPont decomposition (latest year)")
@@ -143,7 +123,7 @@ d[2].metric("× Equity multiplier", f"{latest['Equity multiplier']:.2f}x")
 d[3].metric("= ROE", f"{latest['ROE %']:.1f}%")
 
 st.divider()
-st.subheader("🚩 Automatic anomaly flags")
+st.subheader("Automatic anomaly flags")
 flags = []
 rev_g = df.revenue.pct_change().iloc[-1]
 net_g = df.net.pct_change().iloc[-1]
@@ -172,10 +152,10 @@ if pd.notna(ocf_net) and ocf_net < 0.8:
                  f"{ocf_net:.2f}x net income — earnings quality check.")
 if flags:
     for f in flags:
-        st.warning(f)
+        look.flag(f)
 else:
-    st.success("No anomalies flagged on the latest statements — "
-               "margins, leverage, liquidity and cash conversion "
-               "all within normal bands.")
+    look.flag("No anomalies flagged on the latest statements: "
+              "margins, leverage, liquidity and cash conversion "
+              "all within normal bands.", good=True)
 st.caption("Source: Yahoo Finance reported statements. Ratio screen, "
            "not investment advice.")
